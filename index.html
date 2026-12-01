@@ -73,8 +73,17 @@ h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-0.01em}
 .kpi .value{font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-0.01em}
 .kpi .delta{font-size:12px;margin-top:4px;color:var(--muted)}
 .up-good{color:var(--good-text)} .down-bad{color:var(--bad-text)}
-.rbar{display:flex;gap:3px;height:22px;border-radius:6px;overflow:hidden;margin:14px 0 16px}
-.rbar span{display:block;height:100%}
+.rbars{margin:14px 0 16px;display:flex;flex-direction:column;gap:8px}
+.rrow{display:grid;grid-template-columns:86px 1fr;gap:10px;align-items:center}
+.rrow .rlab{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.rrow.prev .rlab{color:var(--muted);font-weight:500}
+.rbar{display:flex;gap:3px;height:26px;border-radius:6px;overflow:hidden}
+.rrow.prev .rbar{height:18px;opacity:.55}
+.rbar span{display:flex;align-items:center;height:100%;padding:0 8px;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden}
+.rrow.prev .rbar span{font-size:11px;font-weight:600}
+.rbar span.r{justify-content:flex-start}.rbar span.n{justify-content:flex-end}
+.rsplit .rprev{font-size:12.5px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--grid);line-height:1.6}
+.cmpwrap .tbl td,.cmpwrap .tbl th{white-space:nowrap}
 .rsplit{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .rsplit .rlabel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);font-weight:600}
 .rsplit .rlabel i{width:10px;height:10px;border-radius:3px;display:inline-block}
@@ -82,7 +91,8 @@ h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-0.01em}
 .rsplit .ramt{font-size:15px;font-weight:600;margin-top:2px}
 .rsplit .rsub{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5}
 .rsplit > div + div{border-left:1px solid var(--grid);padding-left:16px}
-@media (max-width:680px){.rsplit .rval{font-size:30px}}
+.rbar em{font-style:normal}
+@media (max-width:680px){.rsplit{grid-template-columns:1fr}.rsplit > div + div{border-left:0;padding-left:0;border-top:1px solid var(--grid);padding-top:14px}.rsplit .rval{font-size:30px}.rbar .amt{display:none}.rrow{grid-template-columns:64px 1fr}}
 .hero{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end}
 .hero .value{font-size:44px;font-weight:700;letter-spacing:-0.02em;line-height:1.1}
 .chart{position:relative;width:100%}
@@ -540,7 +550,8 @@ i.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 
   <!-- ===================== 재구매분석 ===================== -->
   <section id="tab-r-overview" class="tabpane hidden">
     <div id="rNotice"></div>
-    <div class="card" id="rSplitCard"><h3 id="rSplitTitle"></h3><div class="desc" id="rSplitDesc"></div><div class="rbar" id="rBar"></div><div class="rsplit" id="rSplit"></div></div>
+    <div class="card" id="rSplitCard"><h3 id="rSplitTitle"></h3><div class="desc" id="rSplitDesc"></div><div class="rbars" id="rBar"></div><div class="rsplit" id="rSplit"></div></div>
+    <div class="card cmpwrap" id="rCmpCard" style="margin-top:14px"><h3 id="rCmpTitle"></h3><div class="desc" id="rCmpDesc"></div><div class="tbl" style="max-height:none"><table id="rCmpTable"></table></div></div>
     <div class="grid g-kpi" id="rKpis" style="margin-top:14px"></div>
     <div class="grid g2" style="margin-top:14px">
       <div class="card span2"><h3>월별 판매금액 — 재구매 · 신규</h3><div class="desc">고객 데이터 기준 · 막대에 마우스를 올리면 금액과 비중이 보입니다</div><div class="legend" id="lgRSales"></div><div class="chart" id="cRSales"></div></div>
@@ -707,7 +718,7 @@ const SHEETS = {
 };
 const SHEET_NAMES = { sales: '매출분석', visit: '방문분석', query: '검색분석', cust: '고객분석', rep: '재구매분석', ads: '광고분석' };
 const QM = {}; (DATA.query || []).forEach(q => QM[q.m] = q);
-const state = { sheet: 'sales', sel: 'all', tab: { sales: 's-overview', visit: 'v-overview', query: 'q-overview', cust: 'c-overview', rep: 'r-overview', ads: 'a-overview' }, kwSort: { k: 'visits', d: -1 }, kwMerge: true, kwType: 'all', custSort: { k: 'm', d: -1 }, repSort: { k: 'm', d: -1 }, repYear: 'all',
+const state = { sheet: 'sales', sel: 'all', tab: { sales: 's-overview', visit: 'v-overview', query: 'q-overview', cust: 'c-overview', rep: 'r-overview', ads: 'a-overview' }, kwSort: { k: 'visits', d: -1 }, kwMerge: true, kwType: 'all', custSort: { k: 'm', d: -1 }, repSort: { k: 'm', d: -1 }, repYear: 'all', repCmpSort: { k: 'o', d: 1 },
   prodSort: { k: 'gross', d: -1 }, pathSort: { k: 'sales', d: -1 }, adSort: { k: 'visits', d: -1 }, refSort: { k: 'ref', d: -1 }, prodCat: 'all' };
 try { const h = (location.hash || '').slice(1); if (SHEETS[h]) state.sheet = h; } catch (e) {}
 
@@ -1553,7 +1564,7 @@ function rDeltas(kp, sel, val){
     return kp.kind === 'add' ? `${sel.label} · 월평균 ${kp.f(val / sel.X.n)}` : sel.label;
   }
   const k = sel.k, out = [];
-  if (k > 0) out.push(cuDelta(kp, val, kp.v(cuAgg([CU[k-1]])), '전월 대비'));
+  if (k > 0) { const pv = kp.v(cuAgg([CU[k-1]])); out.push(`${mShort(CU[k-1], CU[k])} ${kp.f(pv)} → ` + cuDelta(kp, val, pv, '전월 대비')); }
   const yk = cuIdx(`${+CU[k].m.slice(0,4) - 1}-${CU[k].m.slice(5)}`);
   if (yk >= 0) out.push(cuDelta(kp, val, kp.v(cuAgg([CU[yk]])), '전년 동월 대비'));
   return out.filter(Boolean).join('<br>') || '비교 데이터 없음';
@@ -1566,18 +1577,27 @@ function renderROverview(){
     const X = sel.X, tot = X.all.sales, rp = sdiv(X.ret.sales, tot)*100, np = sdiv(X.new.sales, tot)*100;
     document.getElementById('rSplitTitle').textContent = `${sel.label} 판매금액 ${won(tot)} 중 재구매 ${pct(rp)} · 신규 ${pct(np)}`;
     document.getElementById('rSplitDesc').textContent = `전체 ${wonFull(tot)} · 결제고객 ${int(X.all.buy)}명${sel.k === undefined ? ' (월별 고객 수 합)' : ''}`;
-    document.getElementById('rBar').innerHTML = `<span title="재구매 ${pct(rp)}" style="width:${rp}%;background:${cssv('--s2')}"></span><span title="신규 ${pct(np)}" style="width:${np}%;background:${cssv('--s1')}"></span>`;
-    const box = (name, color, s, p) => `<div><div class="rlabel"><i style="background:${cssv(color)}"></i>${name} 매출</div><div class="rval">${pct(p)}</div><div class="ramt">${wonFull(s.sales)} <span style="color:var(--muted);font-weight:400">(${won(s.sales)})</span></div><div class="rsub">결제고객 ${int(s.buy)}명 · 1인당 ${wonFull(sdiv(s.sales, s.buy))}<br>방문고객 ${int(s.vis)}명 · 전환율 ${pct(sdiv(s.buy, s.vis)*100)}</div></div>`;
-    document.getElementById('rSplit').innerHTML = box('재구매 고객', '--s2', X.ret, rp) + box('신규 고객', '--s1', X.new, np);
+    const P = sel.k > 0 ? CU[sel.k - 1] : null, cur = sel.k !== undefined ? CU[sel.k] : null;
+    const barRow = (lab, S, prev) => { const t = S.all.sales, r = sdiv(S.ret.sales, t)*100, n = sdiv(S.new.sales, t)*100;
+      return `<div class="rrow${prev ? ' prev' : ''}"><div class="rlab">${lab}</div><div class="rbar"><span class="r" title="재구매 ${pct(r)} · ${won(S.ret.sales)}" style="width:${r}%;background:${cssv('--s2')}">재구매 ${pct(r)}${prev ? '' : `<em class="amt"> · ${won(S.ret.sales)}</em>`}</span><span class="n" title="신규 ${pct(n)} · ${won(S.new.sales)}" style="width:${n}%;background:${cssv('--s1')}">신규 ${pct(n)}${prev ? '' : `<em class="amt"> · ${won(S.new.sales)}</em>`}</span></div></div>`; };
+    document.getElementById('rBar').innerHTML = barRow(cur ? `${mShort(cur)} (선택)` : '선택 기간', X, false) + (P ? barRow(`${mShort(P, cur)} (전월)`, P, true) : '');
+    const box = (name, color, key, p) => { const s2 = X[key];
+      let prevHtml = '';
+      if (P) { const q = P[key], pp = sdiv(q.sales, P.all.sales)*100, d = p - pp, ds = sdiv(s2.sales - q.sales, q.sales)*100;
+        const arrow = v => v > 0 ? '▲' : v < 0 ? '▼' : '–';
+        prevHtml = `<div class="rprev"><b>${mShort(P, cur)}</b> ${pct(pp)} · ${wonFull(q.sales)}<br>비중 ${arrow(d)} ${Math.abs(d).toFixed(1)}%p · 매출 <span class="${ds > 0 ? 'up-good' : ds < 0 ? 'down-bad' : ''}">${arrow(ds)} ${Math.abs(ds).toFixed(1)}%</span> (${(s2.sales - q.sales >= 0 ? '+' : '−') + won(Math.abs(s2.sales - q.sales))})</div>`; }
+      return `<div><div class="rlabel"><i style="background:${cssv(color)}"></i>${name} 매출</div><div class="rval">${pct(p)}</div><div class="ramt">${wonFull(s2.sales)} <span style="color:var(--muted);font-weight:400">(${won(s2.sales)})</span></div><div class="rsub">결제고객 ${int(s2.buy)}명 · 1인당 ${wonFull(sdiv(s2.sales, s2.buy))}<br>방문고객 ${int(s2.vis)}명 · 전환율 ${pct(sdiv(s2.buy, s2.vis)*100)}</div>${prevHtml}</div>`; };
+    document.getElementById('rSplit').innerHTML = box('재구매 고객', '--s2', 'ret', rp) + box('신규 고객', '--s1', 'new', np);
+    renderRCompare(sel, cur, P);
     document.getElementById('rKpis').innerHTML = R_KPIS.map(kp => { const v = kp.v(X); return `<div class="card kpi"><div class="label">${kp.l}</div><div class="value">${kp.f(v)}</div><div class="delta">${rDeltas(kp, sel, v)}</div></div>`; }).join('');
-  } else document.getElementById('rKpis').innerHTML = '';
+  } else { document.getElementById('rKpis').innerHTML = ''; document.getElementById('rCmpCard').style.display = 'none'; }
 
   const ss = [{ name: '신규 고객', color: '--s1', values: CU.map(c => c.new.sales) }, { name: '재구매 고객', color: '--s2', values: CU.map(c => c.ret.sales) }];
   legend(document.getElementById('lgRSales'), ss.slice().reverse());
   stackChart(document.getElementById('cRSales'), { labels: CU_LABELS, series: ss, tick: tickMan, vfmt: won, highlight: hi, labelSuffix: k => ` (${cuLong(CU[k])})`, height: 250 });
   const share = CU.map(c => sdiv(c.ret.sales, c.all.sales)*100);
   columnChart(document.getElementById('cRShare'), { labels: CU_LABELS, values: share, highlight: hi, tick: v => v + '%', vfmt: v => pct(v),
-    labelIdx: sel && sel.k !== undefined ? [sel.k] : [argmax(CU, c => sdiv(c.ret.sales, c.all.sales)), CU.length - 1],
+    labelIdx: sel && sel.k !== undefined ? (sel.k > 0 ? [sel.k - 1, sel.k] : [sel.k]) : [argmax(CU, c => sdiv(c.ret.sales, c.all.sales)), CU.length - 1],
     tip: k => cuTip(k, c => tr('재구매 매출 비중', pct(share[k]), cssv('--s2')) + tr('신규 매출 비중', pct(100 - share[k]), cssv('--s1')) + tr('재구매 매출', won(c.ret.sales)) + tr('신규 매출', won(c.new.sales))) });
   const sa = [{ name: '재구매 고객', color: '--s2', values: CU.map(c => sdiv(c.ret.sales, c.ret.buy)) }, { name: '신규 고객', color: '--s1', values: CU.map(c => sdiv(c.new.sales, c.new.buy)) }];
   legend(document.getElementById('lgRAov'), sa, true);
@@ -1607,6 +1627,45 @@ function renderROverview(){
       { k: 'na', h: '신규 1인당', f: r => wonFull(r.na) },
     ], rows, state.repSort, draw);
   };
+  draw();
+}
+function mShort(c, ref){ return (!ref || ref.m.slice(0,4) === c.m.slice(0,4)) ? `${parseInt(c.m.slice(5))}월` : cuLong(c); }
+const R_CMP = [
+  { l: '판매금액', v: c => c.all.sales, f: wonFull, kind: 'add', up: true },
+  { l: '재구매 매출', v: c => c.ret.sales, f: wonFull, kind: 'add', up: true },
+  { l: '신규 매출', v: c => c.new.sales, f: wonFull, kind: 'add', up: true },
+  { l: '재구매 매출 비중', v: c => sdiv(c.ret.sales, c.all.sales)*100, f: v => pct(v), kind: 'pp', up: null },
+  { l: '신규 매출 비중', v: c => sdiv(c.new.sales, c.all.sales)*100, f: v => pct(v), kind: 'pp', up: null },
+  { l: '결제고객', v: c => c.all.buy, f: v => int(v) + '명', kind: 'add', up: true },
+  { l: '재구매 결제고객', v: c => c.ret.buy, f: v => int(v) + '명', kind: 'add', up: true },
+  { l: '신규 결제고객', v: c => c.new.buy, f: v => int(v) + '명', kind: 'add', up: true },
+  { l: '재구매 1인당 구매금액', v: c => sdiv(c.ret.sales, c.ret.buy), f: wonFull, kind: 'ratio', up: true },
+  { l: '신규 1인당 구매금액', v: c => sdiv(c.new.sales, c.new.buy), f: wonFull, kind: 'ratio', up: true },
+  { l: '재구매 방문고객', v: c => c.ret.vis, f: v => int(v) + '명', kind: 'add', up: true },
+  { l: '신규 방문고객', v: c => c.new.vis, f: v => int(v) + '명', kind: 'add', up: true },
+  { l: '재구매 고객 전환율', v: c => sdiv(c.ret.buy, c.ret.vis)*100, f: v => pct(v), kind: 'pp', up: true },
+  { l: '신규 고객 전환율', v: c => sdiv(c.new.buy, c.new.vis)*100, f: v => pct(v), kind: 'pp', up: true },
+];
+function renderRCompare(sel, cur, P){
+  const card = document.getElementById('rCmpCard');
+  if (!cur || !P) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const a = mShort(cur), b = mShort(P, cur);
+  document.getElementById('rCmpTitle').textContent = `${a} vs ${b} 비교`;
+  document.getElementById('rCmpDesc').textContent = `${cuLong(cur)}과 전월 ${cuLong(P)}을 나란히 봅니다 · 열 제목을 누르면 정렬됩니다`;
+  const rows = R_CMP.map((kp, o) => { const x = kp.v(cur), y = kp.v(P), d = x - y, r = kp.kind === 'pp' ? null : sdiv(d, y)*100;
+    return { o, kp, l: kp.l, x, y, d, r }; });
+  const cls = (kp, d) => !d || kp.up == null ? '' : ((d > 0) === kp.up ? 'up-good' : 'down-bad');
+  const arrow = d => d > 0 ? '▲' : d < 0 ? '▼' : '–';
+  const dTxt = r => { const kp = r.kp; if (kp.kind === 'pp') return `${arrow(r.d)} ${Math.abs(r.d).toFixed(1)}%p`;
+    const f = kp.f(Math.abs(r.d)); return `${r.d > 0 ? '+' : r.d < 0 ? '−' : ''}${f}`; };
+  const draw = () => table(document.getElementById('rCmpTable'), [
+    { k: 'o', h: '항목', left: true, f: r => r.l },
+    { k: 'x', h: `${a} (선택)`, f: r => `<b>${r.kp.f(r.x)}</b>` },
+    { k: 'y', h: `${b} (전월)`, f: r => r.kp.f(r.y) },
+    { k: 'd', h: '증감', f: r => `<span class="${cls(r.kp, r.d)}">${dTxt(r)}</span>` },
+    { k: 'r', h: '증감률', f: r => r.r === null ? '<span style="color:var(--muted)">–</span>' : `<span class="${cls(r.kp, r.r)}">${arrow(r.r)} ${Math.abs(r.r).toFixed(1)}%</span>`, sv: r => r.r === null ? -Infinity : r.r },
+  ], rows, state.repCmpSort, draw);
   draw();
 }
 function repInsights(sel){
@@ -1861,7 +1920,7 @@ function render(){
   let note;
   if (state.sheet === 'rep') {
     const cs = cuSel();
-    note = cs ? (i === null ? `${cs.label} · 판매금액을 재구매 고객과 신규 고객으로 나눈 값입니다` : `${cs.label} · 전월·전년 동월과 비교합니다`) : '선택한 달의 고객 데이터가 없습니다';
+    note = cs ? (i === null ? `${cs.label} · 판매금액을 재구매 고객과 신규 고객으로 나눈 값입니다` : (cs.k > 0 ? `${cs.label} · 전월(${cuLong(CU[cs.k-1])})과 나란히 비교합니다` : `${cs.label} · 이전 달 데이터가 없어 비교하지 않습니다`)) : '선택한 달의 고객 데이터가 없습니다';
   } else if (state.sheet === 'cust') {
     const cs = cuSel();
     note = cs ? (i === null ? `${cs.label} · 월별 고객 수를 더한 값이라 같은 고객이 여러 달에 중복될 수 있습니다` : `${cs.label} · 전월·전년 동월과 비교합니다`) : '선택한 달의 고객 데이터가 없습니다';
