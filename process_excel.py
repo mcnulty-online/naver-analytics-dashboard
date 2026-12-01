@@ -20,6 +20,30 @@ def get_cat2(c3):
         return "드립백"
     return "기타"
 
+def guess_c3(name):
+    """판매 파일에 '세부 카테고리' 칸이 없을 때, 처음 보는 상품의 세부 카테고리를 상품명으로 추정"""
+    n = str(name)
+    if "필터" in n or "여과지" in n:
+        return "여과지"
+    if "드립백" in n or "핸드드립" in n or "티백" in n:
+        return "드립백/티백"
+    for k in ["보리차", "호박팥차", "유자차", "율무차", "쌍화차", "녹차", "홍차"]:
+        if k in n:
+            return k
+    if "아이스티" in n:
+        return "아이스티음료"
+    if "에이드" in n:
+        return "에이드음료"
+    if re.search(r"\d+(\.\d+)?\s*(L|l|ml|mL|ML)\b", n) or "파우치" in n:
+        return "커피음료"
+    if re.search(r"\d+\s*T\b|\d+\s*T\+|\d+개입|스틱", n) or "커피믹스" in n or "병커피" in n or "인스턴트" in n:
+        return "커피믹스/인스턴트커피"
+    if "원두" in n or "홀빈" in n or "분쇄" in n or "생두" in n:
+        return "원두/생두"
+    if "커피음료" in n or "라떼" in n:
+        return "커피음료"
+    return "-"
+
 DATE_RE = re.compile(r"(\d{8})-(\d{8})")
 
 def file_type(fn):
@@ -60,10 +84,15 @@ def latest_by_month(items):
             best[key] = (p, end)
     return {k: v[0] for k, v in best.items()}
 
-def build_month(files):
-    """한 달치: files = {"sales": 경로, "visit": 경로|None, "query": 경로|None} → (월, month_obj, names, query_obj)"""
+def build_month(files, known_names=None):
+    """한 달치: files = {"sales": 경로, "visit": 경로|None, "query": 경로|None} → (월, month_obj, names, query_obj)
+    known_names: 이미 대시보드에 있는 상품별 [이름, 상품군, 세부 카테고리] — 판매 파일에 카테고리 칸이 없을 때 사용"""
+    known_names = known_names or {}
     # 1. SALES 처리
     df_s = pd.read_excel(files["sales"])
+    has_cat = "세부 카테고리" in df_s.columns
+    if not has_cat:
+        print(f"참고: {os.path.basename(files['sales'])}에 '세부 카테고리' 칸이 없어, 기존 상품은 저장된 카테고리를 쓰고 새 상품은 상품명으로 분류합니다.")
     tot_s = df_s[df_s["채널상품명"] == "전체"].iloc[0]
     date_range = str(tot_s["날짜"])
     m_key = date_range.split("~")[0][:7]
@@ -97,21 +126,32 @@ def build_month(files):
             int(r["환불금액"])
         ])
 
-    grp_p = df_s[df_s["채널상품명"] != "전체"].groupby("채널상품번호").agg({
-        "채널상품명": "last", "세부 카테고리": "last",
+    agg = {"채널상품명": "last"}
+    if has_cat:
+        agg["세부 카테고리"] = "last"
+    agg.update({
         "상품결제건수": "sum", "환불건수": "sum", "판매금액(총)": "sum", "판매금액(순)": "sum", "환불금액": "sum",
         "결제상품수량": "sum", "환불상품수량": "sum", "방문수": "sum", "전체 할인액": "sum",
         "판매자 부담 상품할인액": "sum", "네이버 부담 상품할인액": "sum",
         "판매자 부담 주문할인액": "sum", "네이버 부담 주문할인액": "sum"
-    }).reset_index()
+    })
+    grp_p = df_s[df_s["채널상품명"] != "전체"].groupby("채널상품번호").agg(agg).reset_index()
 
     P = []
     new_names = {}
+    guessed = []
     for _, r in grp_p.iterrows():
         pid = str(r["채널상품번호"])
         pname = str(r["채널상품명"])
-        c3 = str(r["세부 카테고리"])
-        new_names[pid] = [pname, get_cat2(c3), c3]
+        if has_cat:
+            c3 = str(r["세부 카테고리"])
+            new_names[pid] = [pname, get_cat2(c3), c3]
+        elif pid in known_names:
+            new_names[pid] = [pname, known_names[pid][1], known_names[pid][2]]
+        else:
+            c3 = guess_c3(pname)
+            new_names[pid] = [pname, get_cat2(c3), c3]
+            guessed.append(f"{pname} → {c3}")
         P.append([
             pid, int(r["상품결제건수"]), int(r["환불건수"]), int(r["판매금액(총)"]), int(r["판매금액(순)"]),
             int(r["환불금액"]), int(r["결제상품수량"]), int(r["환불상품수량"]), int(r["방문수"]),
@@ -119,6 +159,10 @@ def build_month(files):
             int(r["판매자 부담 주문할인액"]), int(r["네이버 부담 주문할인액"])
         ])
     P.sort(key=lambda x: x[3], reverse=True)
+    if guessed:
+        print(f"  상품명으로 분류한 새 상품 {len(guessed)}개:")
+        for g in guessed:
+            print("   -", g)
 
     # 2. VISIT 처리
     VT = {"visits": T["visits"], "orders": T["orders"], "sales": T["gross"]}
@@ -228,10 +272,21 @@ def main():
         print("판매분석(sales) 파일이 필요합니다.")
         return
 
+    with open(HTML_FILE, "r", encoding="utf-8") as f:
+        html = f.read()
+    pattern = r"const DATA\s*=\s*(\{.*?\});\nconst PKEYS"
+    match = re.search(pattern, html, re.DOTALL)
+    if not match:
+        print("DATA variable not found.")
+        return
+    data = json.loads(match.group(1))
+    known = data.get("names", {})
+
     results = []
     for key in sorted(sales):
         mk = key if re.match(r"\d{4}-\d{2}$", key) else None
-        results.append(build_month({"sales": sales[key], "visit": visit.get(mk) if mk else None, "query": query.get(mk) if mk else None}))
+        results.append(build_month({"sales": sales[key], "visit": visit.get(mk) if mk else None, "query": query.get(mk) if mk else None}, known))
+        known = {**known, **results[-1][2]}
 
     # 4. CUSTOMER 처리
     cust_objs = []
@@ -253,17 +308,6 @@ def main():
         cust_objs.sort(key=lambda x: x["m"])
 
     # 5. index.html에 주입
-    with open(HTML_FILE, "r", encoding="utf-8") as f:
-        html = f.read()
-
-    pattern = r"const DATA\s*=\s*(\{.*?\});\nconst PKEYS"
-    match = re.search(pattern, html, re.DOTALL)
-    if not match:
-        print("DATA variable not found.")
-        return
-
-    data = json.loads(match.group(1))
-
     for m_key, month_obj, new_names, query_obj in results:
         # months 교체 또는 추가
         existing_idx = next((i for i, m in enumerate(data.get("months", [])) if m["m"] == m_key), None)
