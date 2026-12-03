@@ -53,8 +53,9 @@ h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-0.01em}
 .dl-btn{border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:8px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .dl-btn:hover{background:var(--surface-2)}
 .dl-btn:disabled{opacity:.6;cursor:wait}
-.capturing{padding:24px 28px 28px;background:var(--page)}
+.capturing{padding:24px 28px 28px;background:#fff}
 .capturing .tbl{max-height:none!important;overflow:visible!important}
+.capturing .dl-bar{display:none}
 .cap-head{margin:0 0 16px;padding-bottom:12px;border-bottom:2px solid var(--ink)}
 .cap-head .t{font-size:20px;font-weight:700;color:var(--ink)}
 .cap-head .s{font-size:12.5px;color:var(--muted);margin-top:4px}
@@ -576,7 +577,7 @@ i.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 
 
   <!-- ===================== 재구매분석 ===================== -->
   <section id="tab-r-overview" class="tabpane hidden">
-    <div class="dl-bar" data-noexport><span class="hint">이 화면 그대로 받기</span><button class="ppt-btn" id="repPdfBtn" type="button" title="지금 보이는 재구매분석 화면 전체를 PDF 한 장으로 받습니다">PDF 다운로드</button><button class="dl-btn" id="repPngBtn" type="button" title="지금 보이는 재구매분석 화면 전체를 PNG 이미지로 받습니다">이미지(PNG)</button></div>
+    <div class="dl-bar" data-noexport><span class="hint">증빙·인쇄용</span><button class="ppt-btn" id="repPdfBtn" type="button" title="재구매분석 화면을 A4 세로 페이지로 나눠 PDF로 받습니다. 카드·표 행 사이에서만 페이지가 나뉩니다">PDF 다운로드 (A4)</button><button class="dl-btn" id="repPngBtn" type="button" title="재구매분석 화면 전체를 긴 이미지 한 장(PNG)으로 받습니다">이미지(PNG)</button></div>
     <div id="rNotice"></div>
     <div class="card" id="rSplitCard"><h3 id="rSplitTitle"></h3><div class="desc" id="rSplitDesc"></div><div class="rtiles" id="rTiles"></div>
       <div class="rmix"><div class="rmix-h">매출 구성 · 재구매 : 신규</div><div class="rbars" id="rBar"></div></div></div>
@@ -1992,52 +1993,112 @@ function repFileBase(){
 }
 async function captureRep(){
   await loadH2I();
+  const root = document.documentElement, prevTheme = root.getAttribute('data-theme');
+  const wasDark = getComputedStyle(root).colorScheme.includes('dark');
+  if (wasDark) { root.setAttribute('data-theme', 'light'); render(); }   // 인쇄용은 항상 밝은 화면으로
   const sec = document.getElementById('tab-r-overview');
   const now = new Date(), d = `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
   const head = document.createElement('div'); head.className = 'cap-head';
-  head.innerHTML = `<div class="t">맥널티커피 네이버 스마트스토어 · 재구매분석</div><div class="s">${esc(document.getElementById('periodNote').textContent)} · 출처: 스마트스토어 통계(신규·재구매 고객) · ${d} 다운로드</div>`;
+  head.innerHTML = `<div class="t">맥널티커피 네이버 스마트스토어 · 재구매분석</div><div class="s">${esc(document.getElementById('periodNote').textContent)} · 출처: 네이버 스마트스토어 통계(신규·재구매 고객) · ${d} 출력</div>`;
   hideTip();
   sec.classList.add('capturing'); sec.prepend(head);
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const opts = { backgroundColor: getComputedStyle(document.body).backgroundColor, pixelRatio: 2,
+    const top = sec.getBoundingClientRect().top;
+    // 페이지를 나눌 수 있는 위치(CSS px): 카드 사이, 표 행 사이
+    const breaks = new Set();
+    sec.querySelectorAll('.card').forEach(el => { const r = el.getBoundingClientRect(); breaks.add(Math.max(0, r.top - top - 7)); });
+    sec.querySelectorAll('.tbl tbody tr, .insights li').forEach(el => breaks.add(el.getBoundingClientRect().top - top));
+    const opts = { backgroundColor: '#ffffff', pixelRatio: 2,
       filter: n => !(n.dataset && 'noexport' in n.dataset) };
-    try { return await htmlToImage.toCanvas(sec, opts); }
-    catch (e) { return await htmlToImage.toCanvas(sec, { ...opts, skipFonts: true }); }
-  } finally { head.remove(); sec.classList.remove('capturing'); }
+    let cv;
+    try { cv = await htmlToImage.toCanvas(sec, opts); }
+    catch (e) { cv = await htmlToImage.toCanvas(sec, { ...opts, skipFonts: true }); }
+    const k = cv.width / sec.getBoundingClientRect().width;
+    cv.breaks = [...breaks].map(y => Math.round(y * k)).filter(y => y > 0 && y < cv.height).sort((x, y) => x - y);
+    return cv;
+  } finally {
+    head.remove(); sec.classList.remove('capturing');
+    if (wasDark) { if (prevTheme === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', prevTheme); render(); }
+  }
+}
+// 휴대폰·좁은 창에서도 PC 화면(1280px) 기준으로 받도록, 숨긴 iframe에서 같은 화면을 그려 캡처
+function repCaptureWith(sel){ state.sheet = 'rep'; state.sel = sel; renderChips(); renderTabs(); render(); return captureRep(); }
+async function captureRepDesktop(){
+  if (innerWidth >= 1200) return captureRep();
+  const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+  fr.style.cssText = 'position:fixed;left:-20000px;top:0;width:1280px;height:1000px;border:0;pointer-events:none';
+  fr.src = location.href.split('#')[0] + '#rep';
+  document.body.appendChild(fr);
+  try {
+    await new Promise((res, rej) => { fr.onload = res; setTimeout(() => rej(new Error('화면 준비 시간 초과')), 20000); });
+    const w = fr.contentWindow;
+    if (!w || typeof w.repCaptureWith !== 'function') return captureRep();
+    if (w.document.fonts) await w.document.fonts.ready.catch(() => {});
+    const src = await w.repCaptureWith(state.sel);
+    const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+    cv.getContext('2d').drawImage(src, 0, 0); cv.breaks = src.breaks;
+    return cv;
+  } catch (e) { console.warn('PC 화면 캡처 실패, 현재 화면으로 대체', e); return captureRep(); }
+  finally { fr.remove(); }
 }
 function saveBlob(blob, name){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-function jpegToPdf(jpg, iw, ih, pw, ph){
+function jpegsToPdf(pages, pw, ph){   // pages: [{jpg:Uint8Array, w, h}] → 한 장씩 꽉 채운 PDF
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
   const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
   const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body(); push('\nendobj\n'); };
+  const N = pages.length, kids = pages.map((_, i) => `${3 + i*3} 0 R`).join(' ');
   push('%PDF-1.4\n%âãÏÓ\n');
   obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
-  obj(2, () => push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
-  obj(3, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
-  obj(4, () => { push(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); push(jpg); push('\nendstream'); });
-  const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
-  obj(5, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
-  const x = len;
-  push(`xref\n0 6\n0000000000 65535 f \n${[1,2,3,4,5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+  obj(2, () => push(`<< /Type /Pages /Kids [${kids}] /Count ${N} >>`));
+  pages.forEach((pg, i) => {
+    const n = 3 + i*3, cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(n, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${n+1} 0 R >> >> /Contents ${n+2} 0 R >>`));
+    obj(n+1, () => { push(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpg.length} >>\nstream\n`); push(pg.jpg); push('\nendstream'); });
+    obj(n+2, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+  });
+  const total = 3 + N*3, x = len;
+  let xr = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let n = 1; n < total; n++) xr += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+  push(xr + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
   return new Blob(parts, { type: 'application/pdf' });
+}
+async function repA4Pdf(cv){
+  const PW = 1654, PH = 2339, MX = 96, MT = 96, MB = 140;          // A4 세로 200dpi, 여백 약 12mm
+  const cw = PW - MX*2, chPage = PH - MT - MB, f = Math.min(1, cw / cv.width);
+  const maxH = Math.floor(chPage / f);                              // 한 페이지에 들어가는 원본 높이(px)
+  const cuts = []; let y = 0;
+  while (y < cv.height - 2) {
+    let end = Math.min(cv.height, y + maxH);
+    if (end < cv.height) { const ok = cv.breaks.filter(b => b > y + maxH * 0.35 && b <= end); if (ok.length) end = ok[ok.length - 1]; }
+    cuts.push([y, end]); y = end;
+  }
+  const N = cuts.length, pages = [];
+  for (let i = 0; i < N; i++) {
+    const [y0, y1] = cuts[i], pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
+    const g = pc.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, PW, PH);
+    g.drawImage(cv, 0, y0, cv.width, y1 - y0, MX, MT, cv.width * f, (y1 - y0) * f);
+    g.fillStyle = '#8a8a85'; g.font = '22px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.textBaseline = 'middle';
+    g.fillText('맥널티커피 네이버 스마트스토어 · 재구매분석', MX, PH - MB/2);
+    g.textAlign = 'right'; g.fillText(`${i + 1} / ${N}`, PW - MX, PH - MB/2);
+    g.strokeStyle = '#d6d5cf'; g.lineWidth = 2; g.beginPath(); g.moveTo(MX, PH - MB/2 - 30); g.lineTo(PW - MX, PH - MB/2 - 30); g.stroke();
+    const blob = await new Promise(r => pc.toBlob(r, 'image/jpeg', 0.9));
+    pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), w: PW, h: PH });
+  }
+  return jpegsToPdf(pages, 595.28, 841.89);
 }
 async function repDownload(kind, btn){
   const label = btn.textContent; btn.disabled = true; btn.textContent = '만드는 중…';
   try {
-    const cv = await captureRep();
+    const cv = await captureRepDesktop();
     if (kind === 'png') {
       const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       saveBlob(blob, repFileBase() + '.png');
     } else {
-      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
-      const jpg = new Uint8Array(await blob.arrayBuffer());
-      let pw = cv.width / 2 * 0.75, ph = cv.height / 2 * 0.75;   // CSS px → pt
-      const k = Math.min(1, 14000 / ph); pw = +(pw * k).toFixed(2); ph = +(ph * k).toFixed(2);
-      saveBlob(jpegToPdf(jpg, cv.width, cv.height, pw, ph), repFileBase() + '.pdf');
+      saveBlob(await repA4Pdf(cv), repFileBase() + '.pdf');
     }
   } catch (e) { console.error(e); alert('다운로드 파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.\n' + e.message); }
   finally { btn.disabled = false; btn.textContent = label; }
